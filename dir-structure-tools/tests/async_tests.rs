@@ -390,6 +390,134 @@ async fn versioned_works() {
     assert_eq!(std::fs::read_to_string(d.join("f1.txt")).unwrap(), "f2");
 }
 
+mod non_static_content {
+    //! Regression tests: `Versioned` and `DirChildren` reads must accept
+    //! content that borrows for the VFS lifetime.
+
+    use std::pin::Pin;
+
+    use dir_structure::error::VfsResult;
+    use dir_structure::prelude::*;
+    use dir_structure::traits::async_vfs::WriteSupportingVfsAsync;
+    use dir_structure_tools::NoFilter;
+    use dir_structure_tools::dir_children::DirChildren;
+    use dir_structure_tools::versioned::Versioned;
+
+    use super::TokioFsVfs;
+    use super::test_dir;
+
+    struct Borrowed<'a>(&'a ());
+
+    impl<'a> ReadFromAsync<'a, TokioFsVfs> for Borrowed<'a> {
+        type Future = Pin<Box<dyn Future<Output = VfsResult<Self, TokioFsVfs>> + Send + 'a>>;
+
+        fn read_from_async(
+            _path: <<TokioFsVfs as VfsCore>::Path as PathType>::OwnedPath,
+            _vfs: Pin<&'a TokioFsVfs>,
+        ) -> Self::Future {
+            Box::pin(async move { Ok(Borrowed(&())) })
+        }
+    }
+
+    async fn read_versioned<'a, Vfs, T>(
+        path: <<Vfs as VfsCore>::Path as PathType>::OwnedPath,
+        vfs: Pin<&'a Vfs>,
+    ) -> Versioned<T, Vfs::Path>
+    where
+        Vfs: VfsAsync + 'a,
+        T: ReadFromAsync<'a, Vfs> + Send + 'a,
+        <<Vfs as VfsCore>::Path as PathType>::OwnedPath: std::fmt::Debug,
+    {
+        <Versioned<T, Vfs::Path> as ReadFromAsync<'a, Vfs>>::read_from_async(path, vfs)
+            .await
+            .unwrap()
+    }
+
+    async fn read_dir_children<'a, Vfs, T>(
+        path: <<Vfs as VfsCore>::Path as PathType>::OwnedPath,
+        vfs: Pin<&'a Vfs>,
+    ) -> DirChildren<T, NoFilter, Vfs::Path>
+    where
+        Vfs: VfsAsync + 'a,
+        T: ReadFromAsync<'a, Vfs> + Send + 'a,
+        <<Vfs as VfsCore>::Path as PathType>::OwnedPath: std::fmt::Debug,
+    {
+        <DirChildren<T, NoFilter, Vfs::Path> as ReadFromAsync<'a, Vfs>>::read_from_async(path, vfs)
+            .await
+            .unwrap()
+    }
+
+    async fn write_versioned<'a, Vfs, T>(
+        path: <<Vfs as VfsCore>::Path as PathType>::OwnedPath,
+        vfs: Pin<&'a Vfs>,
+        value: Versioned<T, Vfs::Path>,
+    ) where
+        Vfs: WriteSupportingVfsAsync + 'a,
+        T: WriteToAsync<'a, Vfs> + Send + Sync + 'static,
+        <T as WriteToAsync<'a, Vfs>>::Future: Future<Output = VfsResult<(), Vfs>> + Unpin,
+        Vfs::Path: PartialEq,
+        <<Vfs as VfsCore>::Path as PathType>::OwnedPath: std::fmt::Debug,
+    {
+        value.write_to_async(path, vfs).await.unwrap()
+    }
+
+    async fn write_versioned_ref<'a, Vfs, T>(
+        path: <<Vfs as VfsCore>::Path as PathType>::OwnedPath,
+        vfs: Pin<&'a Vfs>,
+        value: &'a Versioned<T, Vfs::Path>,
+    ) where
+        Vfs: WriteSupportingVfsAsync + 'a,
+        T: WriteToAsyncRef<'a, Vfs> + Send + Sync + 'static,
+        Vfs::Path: PartialEq,
+        <<Vfs as VfsCore>::Path as PathType>::OwnedPath: std::fmt::Debug,
+    {
+        value.write_to_async_ref(path, vfs).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn versioned_reads_non_static_content() {
+        let p = test_dir("versioned_reads_non_static_content");
+        let d = p.join("dir");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("f1.txt"), "f1").unwrap();
+
+        let vfs = TokioFsVfs;
+        let versioned =
+            read_versioned::<TokioFsVfs, Borrowed<'_>>(d.join("f1.txt"), Pin::new(&vfs)).await;
+        assert_eq!((*versioned).0, &());
+    }
+
+    #[tokio::test]
+    async fn dir_children_reads_non_static_content() {
+        let p = test_dir("dir_children_reads_non_static_content");
+        let d = p.join("dir");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("f1.txt"), "f1").unwrap();
+
+        let vfs = TokioFsVfs;
+        let children = read_dir_children::<TokioFsVfs, Borrowed<'_>>(d, Pin::new(&vfs)).await;
+        assert_eq!(children.len(), 1);
+        assert_eq!(children.get_name("f1.txt").unwrap().value().0, &());
+    }
+
+    #[tokio::test]
+    async fn versioned_writes_with_short_vfs() {
+        let p = test_dir("versioned_writes_with_short_vfs");
+        let d = p.join("dir");
+        std::fs::create_dir_all(&d).unwrap();
+
+        let vfs = TokioFsVfs;
+        let path = d.join("out.txt");
+        let value = Versioned::<String, _>::new_dirty("hello".to_owned(), path.clone());
+        write_versioned::<TokioFsVfs, String>(path.clone(), Pin::new(&vfs), value).await;
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello");
+
+        let value = Versioned::<String, _>::new_dirty("world".to_owned(), path.clone());
+        write_versioned_ref::<TokioFsVfs, String>(path.clone(), Pin::new(&vfs), &value).await;
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "world");
+    }
+}
+
 #[tokio::test]
 async fn versioned_doesnt_call_write_if_not_changed() {
     struct WriteCounter<T> {
