@@ -48,7 +48,7 @@ where
 #[doc(hidden)]
 pub enum OptionReadFromAsyncFuture<'a, T, P: PathType + ?Sized + 'a, Vfs: VfsAsync<Path = P> + 'a>
 where
-    T: ReadFromAsync<'a, Vfs> + 'static,
+    T: ReadFromAsync<'a, Vfs> + 'a,
     Vfs::ExistsFuture<'a>: Future<Output = VfsResult<bool, Vfs>>,
     T::Future: Future<Output = VfsResult<T, Vfs>> + Unpin,
 {
@@ -70,7 +70,7 @@ where
 impl<'a, T, Vfs: VfsAsync<Path = P> + 'a, P: PathType + ?Sized + 'a> Future
     for OptionReadFromAsyncFuture<'a, T, P, Vfs>
 where
-    T: ReadFromAsync<'a, Vfs> + 'static,
+    T: ReadFromAsync<'a, Vfs> + 'a,
     T::Future: Future<Output = VfsResult<T, Vfs>> + Unpin,
 {
     type Output = VfsResult<Option<T>, Vfs>;
@@ -135,13 +135,13 @@ where
 impl<'a, T, Vfs: VfsAsync<Path = P> + 'a, P: PathType + ?Sized + 'a> ReadFromAsync<'a, Vfs>
     for Option<T>
 where
-    T: ReadFromAsync<'a, Vfs> + 'static,
+    T: ReadFromAsync<'a, Vfs> + 'a,
     T::Future: Future<Output = VfsResult<T, Vfs>> + Unpin + 'a,
 {
     type Future
         = OptionReadFromAsyncFuture<'a, T, P, Vfs>
     where
-        Self: 'static;
+        Self: 'a;
 
     fn read_from_async(path: P::OwnedPath, vfs: Pin<&'a Vfs>) -> Self::Future {
         OptionReadFromAsyncFuture::Check {
@@ -172,7 +172,7 @@ where
 #[doc(hidden)]
 pub enum OptionWriteToAsyncFuture<'a, T, Vfs: WriteSupportingVfsAsync + 'a>
 where
-    T: WriteToAsync<'a, Vfs> + 'static,
+    T: WriteToAsync<'a, Vfs> + 'a,
 {
     HasContents {
         #[pin]
@@ -186,7 +186,7 @@ where
 impl<'a, T, Vfs: WriteSupportingVfsAsync<Path = P>, P: PathType + ?Sized + 'a> Future
     for OptionWriteToAsyncFuture<'a, T, Vfs>
 where
-    T: WriteToAsync<'a, Vfs> + 'static,
+    T: WriteToAsync<'a, Vfs> + 'a,
 {
     type Output = VfsResult<(), Vfs>;
 
@@ -201,9 +201,9 @@ where
 
 #[cfg(feature = "async")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
-impl<'a, T, Vfs: WriteSupportingVfsAsync + 'static> WriteToAsync<'a, Vfs> for Option<T>
+impl<'a, T, Vfs: WriteSupportingVfsAsync + 'a> WriteToAsync<'a, Vfs> for Option<T>
 where
-    T: WriteToAsync<'a, Vfs> + Send + 'static,
+    T: WriteToAsync<'a, Vfs> + 'a,
 {
     type Future = OptionWriteToAsyncFuture<'a, T, Vfs>;
 
