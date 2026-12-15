@@ -923,7 +923,7 @@ where
 #[doc(hidden)]
 pub enum DirChildrenReadAsyncFuture<'a, T, F, Vfs: VfsAsync + 'a>
 where
-    T: ReadFromAsync<'a, Vfs> + 'static,
+    T: ReadFromAsync<'a, Vfs> + 'a,
     F: Filter<Vfs::Path> + Send + 'static,
     T::Future: Future<Output = VfsResult<T, Vfs>> + Send + Unpin + 'a,
 {
@@ -955,9 +955,9 @@ where
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
 impl<'a, T, F, Vfs: VfsAsync + 'a> Future for DirChildrenReadAsyncFuture<'a, T, F, Vfs>
 where
-    T: ReadFromAsync<'a, Vfs> + Send + 'static,
+    T: ReadFromAsync<'a, Vfs> + Send + 'a,
     F: Filter<Vfs::Path> + Send + 'static,
-    T::Future: Future<Output = VfsResult<T, Vfs>> + Unpin + 'static,
+    T::Future: Future<Output = VfsResult<T, Vfs>> + Unpin + 'a,
 {
     type Output = VfsResult<DirChildren<T, F, Vfs::Path>, Vfs>;
 
@@ -1072,9 +1072,9 @@ where
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
 impl<'a, T, F, Vfs: VfsAsync + 'a> ReadFromAsync<'a, Vfs> for DirChildren<T, F, Vfs::Path>
 where
-    T: ReadFromAsync<'a, Vfs> + Send + 'static,
+    T: ReadFromAsync<'a, Vfs> + Send + 'a,
     F: Filter<Vfs::Path> + Send + 'static,
-    T::Future: Future<Output = VfsResult<T, Vfs>> + Unpin + 'static,
+    T::Future: Future<Output = VfsResult<T, Vfs>> + Unpin + 'a,
 {
     type Future = DirChildrenReadAsyncFuture<'a, T, F, Vfs>;
 

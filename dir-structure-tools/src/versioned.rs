@@ -233,7 +233,7 @@ where
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
 #[pin_project]
 #[doc(hidden)]
-pub struct VersionedReadFuture<'a, Vfs: VfsAsync, T: ReadFromAsync<'a, Vfs> + Send + 'static> {
+pub struct VersionedReadFuture<'a, Vfs: VfsAsync, T: ReadFromAsync<'a, Vfs> + Send + 'a> {
     #[pin]
     inner: T::Future,
     path: <<Vfs as VfsCore>::Path as PathType>::OwnedPath,
@@ -241,9 +241,9 @@ pub struct VersionedReadFuture<'a, Vfs: VfsAsync, T: ReadFromAsync<'a, Vfs> + Se
 
 #[cfg(feature = "async")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
-impl<'a, Vfs: VfsAsync + 'static, T> Future for VersionedReadFuture<'a, Vfs, T>
+impl<'a, Vfs: VfsAsync + 'a, T> Future for VersionedReadFuture<'a, Vfs, T>
 where
-    T: ReadFromAsync<'a, Vfs> + Send + 'static,
+    T: ReadFromAsync<'a, Vfs> + Send + 'a,
 {
     type Output = VfsResult<Versioned<T, Vfs::Path>, Vfs>;
 
@@ -256,7 +256,7 @@ where
 
 #[cfg(feature = "async")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
-impl<'a, Vfs: VfsAsync + 'static, T: ReadFromAsync<'a, Vfs> + Send + 'static> ReadFromAsync<'a, Vfs>
+impl<'a, Vfs: VfsAsync + 'a, T: ReadFromAsync<'a, Vfs> + Send + 'a> ReadFromAsync<'a, Vfs>
     for Versioned<T, Vfs::Path>
 {
     type Future = VersionedReadFuture<'a, Vfs, T>;
@@ -333,8 +333,7 @@ where
 
 #[cfg(feature = "async")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
-impl<'a, T, Vfs: WriteSupportingVfsAsync + 'static> WriteToAsync<'a, Vfs>
-    for Versioned<T, Vfs::Path>
+impl<'a, T, Vfs: WriteSupportingVfsAsync + 'a> WriteToAsync<'a, Vfs> for Versioned<T, Vfs::Path>
 where
     T: WriteToAsync<'a, Vfs> + Send + Sync + 'static,
     <T as WriteToAsync<'a, Vfs>>::Future: Future<Output = VfsResult<(), Vfs>> + Unpin,
@@ -409,12 +408,9 @@ where
 
 #[cfg(feature = "async")]
 #[cfg_attr(docsrs, doc(cfg(feature = "async")))]
-impl<'r, T, Vfs: WriteSupportingVfsAsync + 'static> WriteToAsyncRef<'r, Vfs>
-    for Versioned<T, Vfs::Path>
+impl<'r, T, Vfs: WriteSupportingVfsAsync + 'r> WriteToAsyncRef<'r, Vfs> for Versioned<T, Vfs::Path>
 where
     T: WriteToAsyncRef<'r, Vfs> + Send + Sync + 'static,
-    for<'f> <T as WriteToAsyncRef<'r, Vfs>>::Future<'f>:
-        Future<Output = VfsResult<(), Vfs>> + Unpin + 'f,
     Vfs::Path: PartialEq,
 {
     type Future<'a>
